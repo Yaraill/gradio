@@ -50,6 +50,55 @@ export async function copy_table_data(
 	}
 }
 
+// Drop unquoted blank lines before d3-dsv parses so a record containing a
+// single quoted empty field ("") stays distinguishable from an empty line.
+function strip_blank_lines(text: string, delimiter: string): string {
+	let out = "";
+	let i = 0;
+	let in_quotes = false;
+	let at_field_start = true;
+	let line_start = 0;
+	let line_has_content = false;
+
+	while (i < text.length) {
+		const ch = text[i];
+		if (in_quotes) {
+			if (ch === '"') {
+				if (text[i + 1] === '"') {
+					i += 2;
+					continue;
+				}
+				in_quotes = false;
+			}
+			i++;
+			continue;
+		}
+		if (ch === "\r" || ch === "\n") {
+			const eol_len = ch === "\r" && text[i + 1] === "\n" ? 2 : 1;
+			if (line_has_content) {
+				out += text.slice(line_start, i + eol_len);
+			}
+			i += eol_len;
+			line_start = i;
+			at_field_start = true;
+			line_has_content = false;
+			continue;
+		}
+		line_has_content = true;
+		if (at_field_start && ch === '"') {
+			in_quotes = true;
+			at_field_start = false;
+		} else {
+			at_field_start = ch === delimiter;
+		}
+		i++;
+	}
+	if (line_has_content) {
+		out += text.slice(line_start);
+	}
+	return out;
+}
+
 export async function parse_table_file(
 	file: File
 ): Promise<{ headers: Headers; values: CellValue[][] }> {
@@ -69,9 +118,9 @@ export async function parse_table_file(
 	for (const delimiter of candidates) {
 		// a blank line parses to a single empty field, which both the width
 		// checks below and the caller's ragged check would read as a short row
-		const parsed = dsvFormat(delimiter)
-			.parseRows(text)
-			.filter((row) => row.length > 1 || row[0] !== "");
+		const parsed = dsvFormat(delimiter).parseRows(
+			strip_blank_lines(text, delimiter)
+		);
 		const width = parsed[0]?.length ?? 0;
 		// the extension is first in `candidates`, so this keeps its parse for the
 		// single-column case rather than running it again at the end

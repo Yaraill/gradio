@@ -170,4 +170,52 @@ describe("parse_table_file", () => {
 		const file = new File(["   \n"], "data.csv");
 		expect(await parse_table_file(file)).toEqual({ headers: [], values: [] });
 	});
+
+	test("preserves quoted empty rows in a single-column csv", async () => {
+		const file = new File(['Notes\nfirst\n""\nlast\n'], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["Notes"],
+			values: [["first"], [""], ["last"]]
+		});
+	});
+
+	test("ignores blank lines while keeping quoted empty rows", async () => {
+		const file = new File(['Notes\n\nfirst\n""\n\nlast\n\n'], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["Notes"],
+			values: [["first"], [""], ["last"]]
+		});
+	});
+
+	test("preserves blank lines inside multiline quoted fields", async () => {
+		const file = new File(['Notes\n"line1\n\nline2"\n\nlast\n'], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["Notes"],
+			values: [["line1\n\nline2"], ["last"]]
+		});
+	});
+
+	test("ignores blank lines after stray quotes", async () => {
+		const file = new File(['Notes\na"b\n\nlast\n'], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["Notes"],
+			values: [['a"b'], ["last"]]
+		});
+	});
+
+	test("preserves multi-column rows with empty cells", async () => {
+		const file = new File(['a,b\n,\n"",""\n1,2\n\n'], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["a", "b"],
+			values: [["", ""], ["", ""], ["1", "2"]]
+		});
+	});
+
+	test("preserves quoted empty rows in a single-column tsv", async () => {
+		const file = new File(['Notes\nfirst\n""\n\nlast\n'], "data.tsv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["Notes"],
+			values: [["first"], [""], ["last"]]
+		});
+	});
 });
